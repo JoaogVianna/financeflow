@@ -1,0 +1,63 @@
+# FinanceFlow Mobile 📱
+
+App mobile do [FinanceFlow](https://github.com/JoaogVianna/financeflow), um sistema de gestão financeira pessoal. Consome a API REST do projeto principal.
+
+## Funcionalidades
+
+- Login com e-mail e senha (autenticação JWT)
+- Saldo, total de receitas e total de despesas
+- Lista de categorias do usuário logado
+- Cada usuário vê apenas os próprios dados
+
+## Tecnologias
+
+- React Native com Expo
+- JavaScript
+- `fetch` para consumir a API
+
+## Como rodar
+
+**Pré-requisitos:**
+
+- Node.js 20 ou superior
+- App **Expo Go** instalado no celular
+- A [FinanceFlow API](https://github.com/JoaogVianna/financeflow) rodando
+- Celular e computador **na mesma rede Wi-Fi**
+
+**1. Instale as dependências:**
+
+```bash
+npm install
+```
+
+**2. Configure o endereço da API** no topo do `App.js`:
+
+```js
+const API_URL = 'http://192.168.0.6:8080';
+```
+
+Use o IP do seu computador na rede (`hostname -I` no Linux). No emulador Android, use `http://10.0.2.2:8080`.
+
+**3. Inicie o app:**
+
+```bash
+npx expo start
+```
+
+Escaneie o QR code com o Expo Go.
+
+## Como funciona
+
+1. O app envia e-mail e senha para `POST /api/auth/login` e recebe um token JWT.
+2. O token é guardado em memória e enviado no cabeçalho `Authorization: Bearer <token>` nas chamadas seguintes (`/api/transactions/balance` e `/api/categories`).
+3. Erros de login (`401`) e falhas de rede aparecem como mensagens na tela.
+
+## Roadmap
+
+- [x] Tela de login integrada à API
+- [x] Saldo e lista de categorias
+- [ ] Lista de transações (verde para receita, vermelho para despesa)
+- [ ] Formulário para lançar receita ou despesa
+- [ ] Relatório mensal com gráfico por categoria
+- [ ] Guardar o token de forma segura (`expo-secure-store`)
+- [ ] Separar o código em telas e componentes
