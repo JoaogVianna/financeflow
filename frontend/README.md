@@ -1,6 +1,6 @@
 # FinanceFlow Mobile 📱
 
-App mobile do [FinanceFlow](https://github.com/JoaogVianna/financeflow), um sistema de gestão financeira pessoal. Consome a API REST do projeto principal.
+App mobile do FinanceFlow, um sistema de gestão financeira pessoal. Consome a API REST disponível em [`../backend/`](../backend/README.md).
 
 ## Funcionalidades
 
@@ -21,8 +21,10 @@ App mobile do [FinanceFlow](https://github.com/JoaogVianna/financeflow), um sist
 
 - Node.js 20 ou superior
 - App **Expo Go** instalado no celular
-- A [FinanceFlow API](https://github.com/JoaogVianna/financeflow) rodando
+- A FinanceFlow API em [`../backend/`](../backend/README.md) rodando
 - Celular e computador **na mesma rede Wi-Fi**
+
+Execute os comandos a partir da pasta `frontend/`.
 
 **1. Instale as dependências:**
 
