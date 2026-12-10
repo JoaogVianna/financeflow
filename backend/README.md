@@ -26,23 +26,22 @@ Existe também um [app mobile](../frontend/README.md) que consome esta API.
 
 ## Como rodar
 
-**Pré-requisitos:** Java 21 e PostgreSQL.
+**Pré-requisitos:** Java 21 e Docker Compose. Para executar a API fora do Docker, instale também PostgreSQL 16.
 
-**1. Crie o banco e o usuário:**
-
-```bash
-sudo -u postgres psql -c "CREATE USER financeflow WITH PASSWORD 'financeflow';"
-sudo -u postgres psql -c "CREATE DATABASE financeflow OWNER financeflow;"
-```
-
-**2. Suba a API:**
+**1. Configure os valores de ambiente:**
 
 ```bash
-cd backend
-./mvnw spring-boot:run
+cp .env.example .env
+# Edite DB_PASSWORD e JWT_SECRET antes de iniciar
 ```
 
-As tabelas são criadas automaticamente na primeira execução.
+**2. Inicie API e PostgreSQL:**
+
+```bash
+docker compose up --build
+```
+
+O banco usa o volume nomeado `financeflow-postgres`; a API aguarda o health check do PostgreSQL. As migrations Flyway são aplicadas na inicialização. Para rodar a API fora do container, exporte as variáveis de `.env`, suba apenas o banco com `docker compose up -d postgres`, entre em `backend/` e rode `./mvnw spring-boot:run`.
 
 **3. Abra o Swagger:** http://localhost:8080/swagger-ui.html
 
@@ -52,11 +51,22 @@ Para testar as rotas protegidas: faça o cadastro e o login em `/api/auth`, cliq
 
 | Propriedade | Descrição | Padrão (somente desenvolvimento) |
 |---|---|---|
-| `JWT_SECRET` (variável de ambiente) | Segredo de assinatura do token, mínimo 32 caracteres | valor de desenvolvimento |
-| `app.jwt.expiration-minutes` | Validade do token | `60` |
-| `spring.datasource.*` | Conexão com o banco | `localhost:5432/financeflow` |
+| `JWT_SECRET` | Segredo de assinatura HS256, mínimo 32 caracteres | obrigatório |
+| `JWT_ACCESS_EXPIRATION_MINUTES` | Validade do access token | `15` |
+| `JWT_REFRESH_EXPIRATION_DAYS` | Validade do refresh token | `30` |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Conexão PostgreSQL | URL local padrão; usuário e senha obrigatórios |
+| `CORS_ALLOWED_ORIGINS` | Origens permitidas, separadas por vírgula | `http://localhost:8081` |
+| `AUTH_MAX_LOGIN_ATTEMPTS` | Falhas até bloqueio temporário | `5` |
 
-> Em produção, defina `JWT_SECRET` por variável de ambiente e não use o segredo padrão.
+O segredo não tem valor de fallback. `.env` está no `.gitignore`; nunca use o exemplo em produção.
+
+### Perfis e migrações
+
+- `dev` é o perfil local padrão. Use as variáveis de `.env` ao executar a aplicação diretamente.
+- `test` é ativado pelos testes e usa PostgreSQL efêmero via Testcontainers.
+- `prod` é ativado pelo Docker Compose.
+- `spring.jpa.hibernate.ddl-auto=validate`: Hibernate valida o modelo e não altera schema. Flyway mantém o histórico em `flyway_schema_history`.
+- `V1` cria o schema para instalações novas e usa criação condicional para adotar bancos existentes sem apagar tabelas ou linhas. Em bancos legados, o baseline é `0` e V1 é executada para adicionar as tabelas de sessão e índices. Faça backup antes de qualquer mudança de ambiente.
 
 ## Endpoints
 
@@ -67,7 +77,9 @@ Todas as rotas, exceto `/api/auth/**` e o Swagger, exigem o cabeçalho `Authoriz
 | Método | Rota | Descrição |
 |---|---|---|
 | POST | `/api/auth/register` | Cria uma conta |
-| POST | `/api/auth/login` | Retorna o token JWT |
+| POST | `/api/auth/login` | Retorna access token e refresh token |
+| POST | `/api/auth/refresh` | Rotaciona o refresh token e revoga o access token anterior |
+| POST | `/api/auth/logout` | Revoga a família de tokens |
 
 ### Categorias
 
@@ -84,7 +96,7 @@ Todas as rotas, exceto `/api/auth/**` e o Swagger, exigem o cabeçalho `Authoriz
 | Método | Rota | Descrição |
 |---|---|---|
 | POST | `/api/transactions` | Registra receita (`INCOME`) ou despesa (`EXPENSE`) |
-| GET | `/api/transactions` | Lista, com filtros `startDate`, `endDate` e `categoryId` |
+| GET | `/api/transactions` | Lista paginada, com filtros `startDate`, `endDate`, `categoryId`, `page`, `size` e `sort` |
 | GET | `/api/transactions/balance` | Saldo, com filtros `startDate` e `endDate` |
 | GET | `/api/transactions/{id}` | Busca por id |
 | PUT | `/api/transactions/{id}` | Atualiza |
@@ -141,7 +153,7 @@ Os erros seguem o formato RFC 7807 (`application/problem+json`). Erros de valida
 ## Arquitetura
 
 ```
-src/main/java/com/financeflow/
+backend/src/main/java/com/financeflow/
 ├── controller/   # Endpoints REST
 ├── service/      # Regras de negócio
 ├── repository/   # Acesso a dados (Spring Data JPA + JPQL)
@@ -170,9 +182,9 @@ src/main/java/com/financeflow/
 - [x] Dados isolados por usuário
 - [x] Relatório mensal por categoria
 - [x] Documentação com Swagger
-- [ ] Testes automatizados (JUnit + MockMvc)
-- [ ] Configuração de CORS para clientes web
-- [ ] Migrations com Flyway
+- [x] Testes automatizados (JUnit, Mockito e Testcontainers)
+- [x] Configuração de CORS por ambiente
+- [x] Migrations com Flyway
 - [ ] Credenciais do banco por variável de ambiente
 - [ ] Dockerfile e CI com GitHub Actions
 - [ ] Refresh token

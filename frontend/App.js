@@ -2,15 +2,15 @@ import { useState } from 'react';
 import { ActivityIndicator, Button, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 
-// Celular de verdade: IP do PC na rede. Emulador Android: http://10.0.2.2:8080
-const API_URL = 'http://192.168.0.6:8080';
+const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
 const brl = (value) => 'R$ ' + Number(value).toFixed(2).replace('.', ',');
 
 export default function App() {
-  const [email, setEmail] = useState('joao@email.com');
-  const [password, setPassword] = useState('senha12345');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [token, setToken] = useState(null);
+  const [refreshToken, setRefreshToken] = useState(null);
   const [user, setUser] = useState(null);
   const [balance, setBalance] = useState(null);
   const [categories, setCategories] = useState([]);
@@ -21,6 +21,7 @@ export default function App() {
     setLoading(true);
     setError('');
     try {
+      if (!API_URL) throw new Error('Configure EXPO_PUBLIC_API_URL no ambiente do Expo.');
       const res = await fetch(`${API_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -32,28 +33,51 @@ export default function App() {
       }
       const data = await res.json();
       setToken(data.token);
+      setRefreshToken(data.refreshToken);
       setUser(data.user);
-      await loadData(data.token);
+      await loadData(data.token, data.refreshToken);
     } catch (e) {
-      setError('Não consegui falar com a API. Confere o IP e se o celular está no mesmo Wi-Fi.');
+      setError(e.message || 'Não consegui falar com a API. Verifique EXPO_PUBLIC_API_URL.');
     } finally {
       setLoading(false);
     }
   }
 
   // O token vai no cabeçalho Authorization em toda chamada protegida.
-  async function loadData(jwt) {
-    const headers = { Authorization: `Bearer ${jwt}` };
-    const [bal, cats] = await Promise.all([
-      fetch(`${API_URL}/api/transactions/balance`, { headers }).then((r) => r.json()),
-      fetch(`${API_URL}/api/categories`, { headers }).then((r) => r.json()),
+  async function loadData(jwt, refresh) {
+    const getData = async (accessToken) => Promise.all([
+      fetch(`${API_URL}/api/transactions/balance`, { headers: { Authorization: `Bearer ${accessToken}` } }),
+      fetch(`${API_URL}/api/categories`, { headers: { Authorization: `Bearer ${accessToken}` } }),
     ]);
+    let [balanceResponse, categoriesResponse] = await getData(jwt);
+    if (balanceResponse.status === 401 || categoriesResponse.status === 401) {
+      const refreshed = await fetch(`${API_URL}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: refresh }),
+      });
+      if (!refreshed.ok) throw new Error('Sua sessão expirou. Entre novamente.');
+      const tokens = await refreshed.json();
+      setToken(tokens.token);
+      setRefreshToken(tokens.refreshToken);
+      [balanceResponse, categoriesResponse] = await getData(tokens.token);
+    }
+    if (!balanceResponse.ok || !categoriesResponse.ok) throw new Error('Não foi possível carregar seus dados.');
+    const [bal, cats] = await Promise.all([balanceResponse.json(), categoriesResponse.json()]);
     setBalance(bal);
     setCategories(cats);
   }
 
-  function logout() {
+  async function logout() {
+    if (API_URL && refreshToken) {
+      await fetch(`${API_URL}/api/auth/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      }).catch(() => {});
+    }
     setToken(null);
+    setRefreshToken(null);
     setUser(null);
     setBalance(null);
     setCategories([]);

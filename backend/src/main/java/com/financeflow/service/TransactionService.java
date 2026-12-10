@@ -15,10 +15,15 @@ import com.financeflow.repository.TransactionRepository;
 import com.financeflow.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class TransactionService {
@@ -26,6 +31,7 @@ public class TransactionService {
     // Quando o período não é informado, consideramos todo o histórico.
     private static final LocalDate MIN_DATE = LocalDate.of(1900, 1, 1);
     private static final LocalDate MAX_DATE = LocalDate.of(9999, 12, 31);
+    private static final Set<String> SORTABLE_FIELDS = Set.of("id", "date", "amount", "type", "description");
 
     private final TransactionRepository transactionRepository;
     private final CategoryRepository categoryRepository;
@@ -54,16 +60,25 @@ public class TransactionService {
         return TransactionResponse.from(getTransaction(userId, id));
     }
 
-    public List<TransactionResponse> findAll(Long userId, LocalDate startDate, LocalDate endDate, Long categoryId) {
+    public Page<TransactionResponse> findAll(Long userId, LocalDate startDate, LocalDate endDate,
+                                             Long categoryId, Pageable pageable) {
         LocalDate start = startDate != null ? startDate : MIN_DATE;
         LocalDate end = endDate != null ? endDate : MAX_DATE;
         validatePeriod(start, end);
 
-        List<Transaction> transactions = categoryId == null
-                ? transactionRepository.findByPeriod(userId, start, end)
-                : transactionRepository.findByPeriodAndCategory(userId, start, end, categoryId);
-
-        return transactions.stream().map(TransactionResponse::from).toList();
+        if (pageable.getPageSize() > 100) {
+            throw new InvalidRequestException("O tamanho máximo da página é 100");
+        }
+        for (Sort.Order order : pageable.getSort()) {
+            if (!SORTABLE_FIELDS.contains(order.getProperty())) {
+                throw new InvalidRequestException("Ordenação inválida: " + order.getProperty());
+            }
+        }
+        Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(Sort.Direction.DESC, "date");
+        if (sort.getOrderFor("id") == null) sort = sort.and(Sort.by(Sort.Direction.DESC, "id"));
+        Pageable safePage = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+        return transactionRepository.search(userId, startDate, endDate, categoryId, safePage)
+                .map(TransactionResponse::from);
     }
 
     @Transactional

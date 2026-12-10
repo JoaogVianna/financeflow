@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 
 @Service
 public class TokenService {
@@ -19,25 +20,32 @@ public class TokenService {
     private final long expirationMinutes;
 
     public TokenService(JwtEncoder jwtEncoder,
-                        @Value("${app.jwt.expiration-minutes}") long expirationMinutes) {
+                        @Value("${app.jwt.access-expiration-minutes}") long expirationMinutes) {
         this.jwtEncoder = jwtEncoder;
         this.expirationMinutes = expirationMinutes;
     }
 
-    public String generate(User user) {
+    public IssuedAccessToken generate(User user, UUID familyId) {
         Instant now = Instant.now();
+        UUID tokenId = UUID.randomUUID();
+        Instant expiry = now.plus(expirationMinutes, ChronoUnit.MINUTES);
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("financeflow")
                 .issuedAt(now)
-                .expiresAt(now.plus(expirationMinutes, ChronoUnit.MINUTES))
+                .expiresAt(expiry)
                 .subject(String.valueOf(user.getId()))   // "sub" = id do usuário
                 .claim("email", user.getEmail())
+                .claim("jti", tokenId.toString())
+                .claim("family_id", familyId.toString())
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
-        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        String value = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        return new IssuedAccessToken(value, tokenId, expiry);
     }
 
     public long expiresInSeconds() {
         return expirationMinutes * 60;
     }
+
+    public record IssuedAccessToken(String value, UUID id, Instant expiresAt) { }
 }

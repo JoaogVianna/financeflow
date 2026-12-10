@@ -4,6 +4,7 @@ import com.financeflow.dto.LoginRequest;
 import com.financeflow.dto.LoginResponse;
 import com.financeflow.dto.RegisterRequest;
 import com.financeflow.dto.UserResponse;
+import com.financeflow.dto.TokenResponse;
 import com.financeflow.entity.User;
 import com.financeflow.exception.ConflictException;
 import com.financeflow.exception.UnauthorizedException;
@@ -16,14 +17,17 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final TokenService tokenService;
+    private final RefreshTokenService refreshTokenService;
+    private final LoginRateLimiter loginRateLimiter;
 
     public AuthService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
-                       TokenService tokenService) {
+                       RefreshTokenService refreshTokenService,
+                       LoginRateLimiter loginRateLimiter) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
-        this.tokenService = tokenService;
+        this.refreshTokenService = refreshTokenService;
+        this.loginRateLimiter = loginRateLimiter;
     }
 
     public UserResponse register(RegisterRequest request) {
@@ -37,19 +41,27 @@ public class AuthService {
         return UserResponse.from(saved);
     }
 
-    public LoginResponse login(LoginRequest request) {
+    public LoginResponse login(LoginRequest request, String clientAddress) {
         String email = request.email().trim().toLowerCase();
+        loginRateLimiter.assertAllowed(email, clientAddress);
 
         // Mesma mensagem pra "e-mail não existe" e "senha errada": quem tenta invadir
         // não descobre quais e-mails têm conta.
         User user = userRepository.findByEmail(email)
                 .filter(found -> passwordEncoder.matches(request.password(), found.getPasswordHash()))
-                .orElseThrow(() -> new UnauthorizedException("E-mail ou senha inválidos"));
+                .orElse(null);
+        if (user == null) {
+            loginRateLimiter.failed(email, clientAddress);
+            throw new UnauthorizedException("E-mail ou senha inválidos");
+        }
 
-        return new LoginResponse(
-                tokenService.generate(user),
-                "Bearer",
-                tokenService.expiresInSeconds(),
-                UserResponse.from(user));
+        loginRateLimiter.succeeded(email, clientAddress);
+        TokenResponse tokens = refreshTokenService.create(user);
+        return new LoginResponse(tokens.token(), tokens.tokenType(), tokens.expiresInSeconds(),
+                tokens.refreshToken(), UserResponse.from(user));
     }
+
+    public TokenResponse refresh(String refreshToken) { return refreshTokenService.rotate(refreshToken); }
+
+    public void logout(String refreshToken) { refreshTokenService.revoke(refreshToken); }
 }

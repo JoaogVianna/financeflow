@@ -26,6 +26,9 @@ build/
 .vscode/
 
 # Node / Expo
+.env
+.env.*
+!.env.example
 node_modules/
 .expo/
 web-build/

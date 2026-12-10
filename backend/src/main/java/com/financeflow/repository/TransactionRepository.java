@@ -6,6 +6,9 @@ import com.financeflow.entity.TransactionType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -18,27 +21,26 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     Optional<Transaction> findByIdAndUserId(Long id, Long userId);
 
-    @Query("""
-            select t from Transaction t join fetch t.category
+    @EntityGraph(attributePaths = "category")
+    @Query(value = """
+            select t from Transaction t
             where t.user.id = :userId
-              and t.date between :startDate and :endDate
-            order by t.date desc, t.id desc
-            """)
-    List<Transaction> findByPeriod(@Param("userId") Long userId,
-                                   @Param("startDate") LocalDate startDate,
-                                   @Param("endDate") LocalDate endDate);
-
-    @Query("""
-            select t from Transaction t join fetch t.category
+              and (:startDate is null or t.date >= :startDate)
+              and (:endDate is null or t.date <= :endDate)
+              and (:categoryId is null or t.category.id = :categoryId)
+            """,
+            countQuery = """
+            select count(t) from Transaction t
             where t.user.id = :userId
-              and t.date between :startDate and :endDate
-              and t.category.id = :categoryId
-            order by t.date desc, t.id desc
+              and (:startDate is null or t.date >= :startDate)
+              and (:endDate is null or t.date <= :endDate)
+              and (:categoryId is null or t.category.id = :categoryId)
             """)
-    List<Transaction> findByPeriodAndCategory(@Param("userId") Long userId,
-                                              @Param("startDate") LocalDate startDate,
-                                              @Param("endDate") LocalDate endDate,
-                                              @Param("categoryId") Long categoryId);
+    Page<Transaction> search(@Param("userId") Long userId,
+                             @Param("startDate") LocalDate startDate,
+                             @Param("endDate") LocalDate endDate,
+                             @Param("categoryId") Long categoryId,
+                             Pageable pageable);
 
     @Query("""
             select sum(t.amount) from Transaction t

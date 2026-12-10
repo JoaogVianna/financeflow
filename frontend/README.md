@@ -24,7 +24,7 @@ App mobile do FinanceFlow, um sistema de gestão financeira pessoal. Consome a A
 - A FinanceFlow API em [`../backend/`](../backend/README.md) rodando
 - Celular e computador **na mesma rede Wi-Fi**
 
-Execute os comandos a partir da pasta `frontend/`.
+Execute os comandos a partir da pasta `frontend/`. Copie `.env.example` para `.env` e defina `EXPO_PUBLIC_API_URL` com o endereço acessível pelo dispositivo ou emulador.
 
 **1. Instale as dependências:**
 
@@ -32,13 +32,7 @@ Execute os comandos a partir da pasta `frontend/`.
 npm install
 ```
 
-**2. Configure o endereço da API** no topo do `App.js`:
-
-```js
-const API_URL = 'http://192.168.0.6:8080';
-```
-
-Use o IP do seu computador na rede (`hostname -I` no Linux). No emulador Android, use `http://10.0.2.2:8080`.
+**2. Configure `EXPO_PUBLIC_API_URL`** no arquivo `.env` local. Para emulador Android, normalmente use `http://10.0.2.2:8080`; em celular físico, use o IP acessível do computador na rede.
 
 **3. Inicie o app:**
 
