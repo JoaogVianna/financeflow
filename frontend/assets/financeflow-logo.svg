@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 160" role="img" aria-labelledby="title desc">
+  <title id="title">FinanceFlow</title>
+  <desc id="desc">Marca FinanceFlow com barras ascendentes e linha de evolução.</desc>
+  <rect x="4" y="4" width="152" height="152" rx="42" fill="#047857"/>
+  <rect x="36" y="92" width="22" height="34" rx="7" fill="#A7F3D0"/>
+  <rect x="70" y="72" width="22" height="54" rx="7" fill="#D1FAE5"/>
+  <rect x="104" y="48" width="22" height="78" rx="7" fill="#FFFFFF"/>
+  <path d="M34 82 72 59l25 8 33-35" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M111 32h20v20" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="190" y="105" fill="#13251D" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="66" font-weight="700" letter-spacing="-2">FinanceFlow</text>
+</svg>

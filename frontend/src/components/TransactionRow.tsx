@@ -1,0 +1,6 @@
+import { Pressable, View } from 'react-native';
+import type { Transaction } from '../types/api';
+import { currency, dateLabel } from '../utils/format';
+import { Card, Label } from './ui';
+import { useTheme } from '../theme/theme';
+export function TransactionRow({item,onPress,hidden=false}:{item:Transaction;onPress?:()=>void;hidden?:boolean}){const {colors}=useTheme();return <Pressable onPress={onPress} accessibilityRole={onPress?'button':undefined}><Card style={{padding:14}}><View style={{flexDirection:'row',alignItems:'center',gap:12}}><View style={{width:42,height:42,borderRadius:14,backgroundColor:item.type==='INCOME'?colors.soft:'#FEECEC',alignItems:'center',justifyContent:'center'}}><Label style={{fontSize:18,color:item.type==='INCOME'?colors.deep:colors.danger}}>{item.type==='INCOME'?'↙':'↗'}</Label></View><View style={{flex:1}}><Label style={{fontWeight:'700'}}>{item.description}</Label><Label muted style={{fontSize:12,marginTop:3}}>{item.category?.name??'Sem categoria'} · {dateLabel(item.date)}</Label></View><Label accessibilityLabel={hidden?'Valor oculto':undefined} style={{fontWeight:'800',color:item.type==='INCOME'?colors.deep:colors.danger}}>{hidden?'••••••':`${item.type==='INCOME'?'+':'−'}${currency(item.amount)}`}</Label></View></Card></Pressable>}

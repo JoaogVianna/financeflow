@@ -37,7 +37,10 @@ public class CategoryService {
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UnauthorizedException("Usuário não encontrado"));
-        Category saved = categoryRepository.save(new Category(user, name, request.description()));
+        Category category = new Category(user, name, request.description());
+        category.setColor(request.color() == null ? "#10B981" : request.color().toUpperCase());
+        category.setIcon(request.icon() == null || request.icon().isBlank() ? "tag" : request.icon().trim());
+        Category saved = categoryRepository.save(category);
         return CategoryResponse.from(saved);
     }
 
@@ -59,6 +62,8 @@ public class CategoryService {
         }
         category.setName(name);
         category.setDescription(request.description());
+        category.setColor(request.color() == null ? "#10B981" : request.color().toUpperCase());
+        category.setIcon(request.icon() == null || request.icon().isBlank() ? "tag" : request.icon().trim());
         return CategoryResponse.from(categoryRepository.save(category));
     }
 

@@ -1,6 +1,7 @@
 package com.financeflow.repository;
 
 import com.financeflow.dto.CategoryTotalRow;
+import com.financeflow.dto.CategoryExpenseTotal;
 import com.financeflow.entity.Transaction;
 import com.financeflow.entity.TransactionType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -25,21 +26,35 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     @Query(value = """
             select t from Transaction t
             where t.user.id = :userId
-              and (:startDate is null or t.date >= :startDate)
-              and (:endDate is null or t.date <= :endDate)
-              and (:categoryId is null or t.category.id = :categoryId)
+              and t.date >= :startDate and t.date <= :endDate
+              and (:filterCategory = false or t.category.id = :categoryId)
+              and (:query = '' or lower(t.description) like lower(concat('%', :query, '%')))
+              and (:filterType = false or t.type = :transactionType)
+              and (:filterMinAmount = false or t.amount >= :minAmount)
+              and (:filterMaxAmount = false or t.amount <= :maxAmount)
             """,
             countQuery = """
             select count(t) from Transaction t
             where t.user.id = :userId
-              and (:startDate is null or t.date >= :startDate)
-              and (:endDate is null or t.date <= :endDate)
-              and (:categoryId is null or t.category.id = :categoryId)
+              and t.date >= :startDate and t.date <= :endDate
+              and (:filterCategory = false or t.category.id = :categoryId)
+              and (:query = '' or lower(t.description) like lower(concat('%', :query, '%')))
+              and (:filterType = false or t.type = :transactionType)
+              and (:filterMinAmount = false or t.amount >= :minAmount)
+              and (:filterMaxAmount = false or t.amount <= :maxAmount)
             """)
     Page<Transaction> search(@Param("userId") Long userId,
                              @Param("startDate") LocalDate startDate,
                              @Param("endDate") LocalDate endDate,
                              @Param("categoryId") Long categoryId,
+                             @Param("filterCategory") boolean filterCategory,
+                             @Param("query") String query,
+                             @Param("transactionType") TransactionType transactionType,
+                             @Param("filterType") boolean filterType,
+                             @Param("minAmount") BigDecimal minAmount,
+                             @Param("filterMinAmount") boolean filterMinAmount,
+                             @Param("maxAmount") BigDecimal maxAmount,
+                             @Param("filterMaxAmount") boolean filterMaxAmount,
                              Pageable pageable);
 
     @Query("""
@@ -65,4 +80,24 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     List<CategoryTotalRow> totalsByCategory(@Param("userId") Long userId,
                                             @Param("startDate") LocalDate startDate,
                                             @Param("endDate") LocalDate endDate);
+
+    @Query(value = """
+            select date_trunc('month', transaction_date)::date as "monthStart",
+                   coalesce(sum(case when type = 'INCOME' then amount else 0 end), 0) as income,
+                   coalesce(sum(case when type = 'EXPENSE' then amount else 0 end), 0) as expense
+            from transactions
+            where user_id = :userId and transaction_date between :startDate and :endDate
+            group by date_trunc('month', transaction_date)
+            order by date_trunc('month', transaction_date)
+            """, nativeQuery = true)
+    List<MonthlyTotalsProjection> monthlyTotals(@Param("userId") Long userId,
+                                                @Param("startDate") LocalDate startDate,
+                                                @Param("endDate") LocalDate endDate);
+
+    @Query("select new com.financeflow.dto.CategoryExpenseTotal(t.category.id, sum(t.amount)) from Transaction t " +
+            "where t.user.id = :userId and t.type = com.financeflow.entity.TransactionType.EXPENSE " +
+            "and t.date between :startDate and :endDate group by t.category.id")
+    List<CategoryExpenseTotal> expensesByCategory(@Param("userId") Long userId,
+                                                   @Param("startDate") LocalDate startDate,
+                                                   @Param("endDate") LocalDate endDate);
 }

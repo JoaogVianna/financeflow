@@ -24,6 +24,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
+import java.math.RoundingMode;
 
 @Service
 public class TransactionService {
@@ -31,6 +32,7 @@ public class TransactionService {
     // Quando o período não é informado, consideramos todo o histórico.
     private static final LocalDate MIN_DATE = LocalDate.of(1900, 1, 1);
     private static final LocalDate MAX_DATE = LocalDate.of(9999, 12, 31);
+    private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999999.99");
     private static final Set<String> SORTABLE_FIELDS = Set.of("id", "date", "amount", "type", "description");
 
     private final TransactionRepository transactionRepository;
@@ -61,10 +63,24 @@ public class TransactionService {
     }
 
     public Page<TransactionResponse> findAll(Long userId, LocalDate startDate, LocalDate endDate,
-                                             Long categoryId, Pageable pageable) {
+                                             Long categoryId, String query, TransactionType transactionType,
+                                             BigDecimal minAmount, BigDecimal maxAmount, Pageable pageable) {
         LocalDate start = startDate != null ? startDate : MIN_DATE;
         LocalDate end = endDate != null ? endDate : MAX_DATE;
         validatePeriod(start, end);
+        if (minAmount != null && minAmount.signum() < 0) {
+            throw new InvalidRequestException("O valor mínimo não pode ser negativo");
+        }
+        if (maxAmount != null && maxAmount.signum() < 0) {
+            throw new InvalidRequestException("O valor máximo não pode ser negativo");
+        }
+        if (minAmount != null && maxAmount != null && minAmount.compareTo(maxAmount) > 0) {
+            throw new InvalidRequestException("O valor mínimo não pode ser maior que o máximo");
+        }
+        String normalizedQuery = query == null || query.isBlank() ? "" : query.trim();
+        if (normalizedQuery != null && normalizedQuery.length() > 120) {
+            throw new InvalidRequestException("A busca deve ter no máximo 120 caracteres");
+        }
 
         if (pageable.getPageSize() > 100) {
             throw new InvalidRequestException("O tamanho máximo da página é 100");
@@ -77,7 +93,11 @@ public class TransactionService {
         Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(Sort.Direction.DESC, "date");
         if (sort.getOrderFor("id") == null) sort = sort.and(Sort.by(Sort.Direction.DESC, "id"));
         Pageable safePage = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
-        return transactionRepository.search(userId, startDate, endDate, categoryId, safePage)
+        return transactionRepository.search(userId, startDate != null ? startDate : MIN_DATE,
+                        endDate != null ? endDate : MAX_DATE, categoryId == null ? 0L : categoryId,
+                        categoryId != null, normalizedQuery, transactionType == null ? TransactionType.EXPENSE : transactionType,
+                        transactionType != null, minAmount == null ? BigDecimal.ZERO : minAmount,
+                        minAmount != null, maxAmount == null ? MAX_AMOUNT : maxAmount, maxAmount != null, safePage)
                 .map(TransactionResponse::from);
     }
 

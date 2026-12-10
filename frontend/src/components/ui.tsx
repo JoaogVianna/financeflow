@@ -1,0 +1,12 @@
+import type { ReactNode } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTheme } from '../theme/theme';
+export function Screen({children,style}:{children:ReactNode;style?:object}){const {colors}=useTheme();return <SafeAreaView style={[s.screen,{backgroundColor:colors.bg},style]}>{children}</SafeAreaView>}
+export function Label({children,muted=false,style,onPress,accessibilityLabel}:{children:ReactNode;muted?:boolean;style?:object;onPress?:()=>void;accessibilityLabel?:string}){const {colors}=useTheme();return <Text onPress={onPress} accessibilityRole={onPress?'button':undefined} accessibilityLabel={accessibilityLabel} style={[{color:muted?colors.muted:colors.text,fontSize:14},style]}>{children}</Text>}
+export function Title({children}:{children:ReactNode}){const {colors}=useTheme();return <Text style={{fontSize:26,fontWeight:'800',color:colors.text,letterSpacing:-.5}}>{children}</Text>}
+export function Card({children,style}:{children:ReactNode;style?:object}){const {colors}=useTheme();return <View style={[s.card,{backgroundColor:colors.surface,borderColor:colors.line},style]}>{children}</View>}
+export function Field({label,...props}:TextInputProps&{label:string}){const {colors}=useTheme();return <View style={{gap:7}}><Label muted>{label}</Label><TextInput placeholderTextColor={colors.muted} {...props} style={[s.input,{color:colors.text,borderColor:colors.line,backgroundColor:colors.surface},props.style]}/></View>}
+export function Action({title,onPress,secondary=false,disabled=false}:{title:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}){const {colors}=useTheme();return <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} style={({pressed})=>[s.action,{backgroundColor:secondary?colors.soft:colors.deep,opacity:disabled?0.6:pressed?0.85:1}]}><Text style={{color:secondary?colors.deep:'#fff',fontWeight:'700',fontSize:15}}>{title}</Text></Pressable>}
+export function Busy(){const {colors}=useTheme();return <View style={{padding:28,alignItems:'center'}}><ActivityIndicator color={colors.green}/></View>}
+const s=StyleSheet.create({screen:{flex:1,paddingHorizontal:20,paddingTop:18},card:{borderRadius:22,borderWidth:1,padding:18,gap:12},input:{height:50,borderWidth:1,borderRadius:13,paddingHorizontal:14,fontSize:15},action:{height:50,borderRadius:14,justifyContent:'center',alignItems:'center'},});

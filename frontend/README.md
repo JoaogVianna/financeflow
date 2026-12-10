@@ -1,59 +1,31 @@
-# FinanceFlow Mobile 📱
+# FinanceFlow frontend
 
-App mobile do FinanceFlow, um sistema de gestão financeira pessoal. Consome a API REST disponível em [`../backend/`](../backend/README.md).
+App Expo multiplataforma para Android, iOS e navegador, escrito em TypeScript estrito e organizado com Expo Router. Para instalação, ambiente, visão da API e execução com Docker, consulte o [README do monorepo](../README.md) e [documentação de telas e sessão](../docs/FRONTEND.md).
 
-## Funcionalidades
+## Scripts
 
-- Login com e-mail e senha (autenticação JWT)
-- Saldo, total de receitas e total de despesas
-- Lista de categorias do usuário logado
-- Cada usuário vê apenas os próprios dados
-
-## Tecnologias
-
-- React Native com Expo
-- JavaScript
-- `fetch` para consumir a API
-
-## Como rodar
-
-**Pré-requisitos:**
-
-- Node.js 20 ou superior
-- App **Expo Go** instalado no celular
-- A FinanceFlow API em [`../backend/`](../backend/README.md) rodando
-- Celular e computador **na mesma rede Wi-Fi**
-
-Execute os comandos a partir da pasta `frontend/`. Copie `.env.example` para `.env` e defina `EXPO_PUBLIC_API_URL` com o endereço acessível pelo dispositivo ou emulador.
-
-**1. Instale as dependências:**
-
-```bash
-npm install
+```sh
+npm ci
+npm start
+npm run android
+npm run ios
+npm run web
+npm run lint
+npm run typecheck
+npm test
+npx expo-doctor
+npx expo export --platform web
 ```
 
-**2. Configure `EXPO_PUBLIC_API_URL`** no arquivo `.env` local. Para emulador Android, normalmente use `http://10.0.2.2:8080`; em celular físico, use o IP acessível do computador na rede.
+Defina `EXPO_PUBLIC_API_URL` no ambiente do Expo. Use uma origem que possa ser acessada pela plataforma escolhida e permita essa origem em `CORS_ALLOWED_ORIGINS` no backend. Não informe IP fixo no código nem credenciais nesse valor.
 
-**3. Inicie o app:**
+## Estrutura
 
-```bash
-npx expo start
-```
+- `src/app/`: rotas/telas Expo Router.
+- `src/components/`: componentes visuais e shell adaptável a mobile/desktop.
+- `src/contexts/`: autenticação e tema.
+- `src/services/`: API central e contratos TypeScript.
+- `src/utils/`: validação, formatação e confirmação de ações destrutivas.
+- `assets/`: logotipo SVG, ícones e splash do FinanceFlow.
 
-Escaneie o QR code com o Expo Go.
-
-## Como funciona
-
-1. O app envia e-mail e senha para `POST /api/auth/login` e recebe um token JWT.
-2. O token é guardado em memória e enviado no cabeçalho `Authorization: Bearer <token>` nas chamadas seguintes (`/api/transactions/balance` e `/api/categories`).
-3. Erros de login (`401`) e falhas de rede aparecem como mensagens na tela.
-
-## Roadmap
-
-- [x] Tela de login integrada à API
-- [x] Saldo e lista de categorias
-- [ ] Lista de transações (verde para receita, vermelho para despesa)
-- [ ] Formulário para lançar receita ou despesa
-- [ ] Relatório mensal com gráfico por categoria
-- [ ] Guardar o token de forma segura (`expo-secure-store`)
-- [ ] Separar o código em telas e componentes
+No nativo, tokens são armazenados pelo Expo SecureStore. Na web, o refresh token usa cookie HttpOnly fornecido pela API e o access token permanece em memória. Não persista tokens em `localStorage` ou `sessionStorage`.

@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -53,9 +54,14 @@ public class TransactionController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) com.financeflow.entity.TransactionType type,
+            @RequestParam(required = false) @jakarta.validation.constraints.DecimalMin("0.00") BigDecimal minAmount,
+            @RequestParam(required = false) @jakarta.validation.constraints.DecimalMin("0.00") BigDecimal maxAmount,
             @PageableDefault(size = 20, sort = "date", direction = Sort.Direction.DESC) Pageable pageable) {
         return TransactionPageResponse.from(
-                transactionService.findAll(CurrentUser.id(jwt), startDate, endDate, categoryId, pageable));
+                transactionService.findAll(CurrentUser.id(jwt), startDate, endDate, categoryId, q, type,
+                        minAmount, maxAmount, pageable));
     }
 
     @GetMapping("/balance")

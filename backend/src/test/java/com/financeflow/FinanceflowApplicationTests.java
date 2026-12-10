@@ -24,6 +24,7 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.sql.ResultSet;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -66,8 +67,10 @@ class FinanceflowApplicationTests {
         assertThat(invalidToken.body()).contains("Não autenticado");
 
         JsonNode category = post("/api/categories", aliceAccess,
-                Map.of("name", "Salário", "description", "Renda mensal"), HttpStatus.CREATED);
+                Map.of("name", "Salário", "description", "Renda mensal", "color", "#336699", "icon", "wallet"), HttpStatus.CREATED);
         long categoryId = category.get("id").asLong();
+        assertThat(category.get("color").asText()).isEqualTo("#336699");
+        assertThat(category.get("icon").asText()).isEqualTo("wallet");
         JsonNode transaction = post("/api/transactions", aliceAccess, Map.of(
                 "description", "Pagamento", "amount", new BigDecimal("5000.25"),
                 "type", "INCOME", "date", "2026-01-10", "categoryId", categoryId), HttpStatus.CREATED);
@@ -88,6 +91,64 @@ class FinanceflowApplicationTests {
         JsonNode report = get("/api/reports/monthly?year=2026&month=1", aliceAccess, HttpStatus.OK);
         assertThat(report.get("totalIncome").decimalValue()).isEqualByComparingTo("5000.25");
         assertThat(report.get("totalExpense").decimalValue()).isEqualByComparingTo("280.25");
+        JsonNode filtered = get("/api/transactions?q=luz&type=EXPENSE&categoryId=" + categoryId +
+                "&minAmount=200&maxAmount=300&startDate=2026-01-01&endDate=2026-01-31&page=0&size=5", aliceAccess, HttpStatus.OK);
+        assertThat(filtered.get("content")).hasSize(1);
+        assertThat(filtered.get("content").get(0).get("id").asLong()).isNotEqualTo(transaction.get("id").asLong());
+        assertThat(get("/api/users/me", aliceAccess, HttpStatus.OK).get("email").asText()).isEqualTo(aliceEmail);
+        JsonNode period = get("/api/reports/period?startDate=2026-01-10&endDate=2026-01-15", aliceAccess, HttpStatus.OK);
+        assertThat(period.get("balance").decimalValue()).isEqualByComparingTo("4720.00");
+        JsonNode history = get("/api/reports/history?startMonth=2026-01&endMonth=2026-02", aliceAccess, HttpStatus.OK);
+        assertThat(history).hasSize(2);
+        assertThat(history.get(1).get("balance").decimalValue()).isEqualByComparingTo("0.00");
+
+        JsonNode goal = post("/api/goals", aliceAccess, Map.of("name", "Reserva", "targetAmount", new BigDecimal("1000.00"),
+                "dueDate", "2026-12-31"), HttpStatus.CREATED);
+        long goalId = goal.get("id").asLong();
+        assertThat(goal.get("virtualReserve").asBoolean()).isTrue();
+        assertThat(get("/api/goals", bobAccess, HttpStatus.OK)).isEmpty();
+        post("/api/goals/" + goalId + "/contributions", aliceAccess,
+                Map.of("amount", new BigDecimal("250.00"), "date", "2026-01-20", "note", "Primeiro aporte"), HttpStatus.CREATED);
+        post("/api/goals/" + goalId + "/contributions", aliceAccess,
+                Map.of("amount", new BigDecimal("751.00")), HttpStatus.BAD_REQUEST);
+        JsonNode savedGoals = get("/api/goals", aliceAccess, HttpStatus.OK);
+        assertThat(savedGoals.get(0).get("currentAmount").decimalValue()).isEqualByComparingTo("250.00");
+        assertThat(savedGoals.get(0).get("progressPercent").decimalValue()).isEqualByComparingTo("25.0");
+        assertThat(get("/api/goals/" + goalId + "/contributions", bobAccess, HttpStatus.NOT_FOUND).get("status").asInt()).isEqualTo(404);
+        assertThat(get("/api/transactions/balance", aliceAccess, HttpStatus.OK).get("balance").decimalValue())
+                .isEqualByComparingTo("4720.00"); // aportes virtuais não entram no saldo
+
+        var firstContribution = CompletableFuture.supplyAsync(() -> sendUnchecked("POST", "/api/goals/" + goalId + "/contributions",
+                Map.of("amount", new BigDecimal("400.00")), aliceAccess));
+        var secondContribution = CompletableFuture.supplyAsync(() -> sendUnchecked("POST", "/api/goals/" + goalId + "/contributions",
+                Map.of("amount", new BigDecimal("400.00")), aliceAccess));
+        int firstStatus = firstContribution.get().statusCode();
+        int secondStatus = secondContribution.get().statusCode();
+        assertThat(new int[]{firstStatus, secondStatus}).containsExactlyInAnyOrder(
+                HttpStatus.CREATED.value(), HttpStatus.BAD_REQUEST.value());
+
+        JsonNode budget = post("/api/budgets", aliceAccess, Map.of("categoryId", categoryId, "month", "2026-01",
+                "limitAmount", new BigDecimal("250.00")), HttpStatus.CREATED);
+        assertThat(budget.get("spentAmount").decimalValue()).isEqualByComparingTo("280.25");
+        assertThat(budget.get("overLimit").asBoolean()).isTrue();
+        assertThat(get("/api/budgets?month=2026-01", bobAccess, HttpStatus.OK)).isEmpty();
+        assertThat(get("/api/budgets?month=2026-01", aliceAccess, HttpStatus.OK)).hasSize(1);
+        JsonNode updatedBudget = put("/api/budgets/" + budget.get("id").asLong(), aliceAccess,
+                Map.of("categoryId", categoryId, "month", "2026-01", "limitAmount", new BigDecimal("300.00")), HttpStatus.OK);
+        assertThat(updatedBudget.get("nearLimit").asBoolean()).isTrue();
+        send("DELETE", "/api/budgets/" + budget.get("id").asLong(), null, aliceAccess);
+        assertThat(get("/api/budgets?month=2026-01", aliceAccess, HttpStatus.OK)).isEmpty();
+        JsonNode updatedGoal = put("/api/goals/" + goalId, aliceAccess,
+                Map.of("name", "Reserva revisada", "description", "Plano atualizado", "targetAmount", new BigDecimal("1200.00"),
+                        "dueDate", "2027-01-31"), HttpStatus.OK);
+        assertThat(updatedGoal.get("currentAmount").decimalValue()).isEqualByComparingTo("650.00");
+        put("/api/goals/" + goalId, aliceAccess,
+                Map.of("name", "Meta inválida", "targetAmount", new BigDecimal("200.00")), HttpStatus.BAD_REQUEST);
+        JsonNode contributionHistory = get("/api/goals/" + goalId + "/contributions", aliceAccess, HttpStatus.OK);
+        assertThat(contributionHistory).hasSize(2);
+        assertThat(contributionHistory.toString()).contains("Primeiro aporte");
+        send("DELETE", "/api/goals/" + goalId, null, aliceAccess);
+        assertThat(get("/api/goals", aliceAccess, HttpStatus.OK)).isEmpty();
         assertThat(get("/api/transactions?sort=password,desc", aliceAccess, HttpStatus.BAD_REQUEST)
                 .get("status").asInt()).isEqualTo(400);
 
@@ -114,6 +175,33 @@ class FinanceflowApplicationTests {
         HttpResponse<String> blocked = send("POST", "/api/auth/login",
                 Map.of("email", email, "password", "wrong-password"), null);
         assertThat(blocked.statusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+    }
+
+    @Test
+    void browserRefreshCookieIsHttpOnlySecureAndRotatesWithoutReturningRefreshToken() throws Exception {
+        String email = "web-" + System.nanoTime() + "@example.test";
+        register(email);
+        assertThat(sendWeb("POST", "/api/auth/refresh", null, null).statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+        HttpResponse<String> login = sendWeb("POST", "/api/auth/login", Map.of("email", email, "password", "secure-pass-123"), null);
+        assertThat(login.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(login.headers().firstValue("cache-control").orElse("")).isEqualTo("no-store");
+        assertThat(login.body()).contains("\"refreshToken\":null");
+        String cookie = login.headers().firstValue("set-cookie").orElseThrow();
+        assertThat(cookie).contains("HttpOnly", "Secure", "SameSite=Strict", "Path=/api/auth");
+        String cookiePair = cookie.split(";", 2)[0];
+        String oldAccess = json.readTree(login.body()).get("token").asText();
+
+        HttpResponse<String> refresh = sendWeb("POST", "/api/auth/refresh", null, cookiePair);
+        assertThat(refresh.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(refresh.body()).contains("\"refreshToken\":null");
+        String renewedCookie = refresh.headers().firstValue("set-cookie").orElseThrow().split(";", 2)[0];
+        String newAccess = json.readTree(refresh.body()).get("token").asText();
+        assertThat(get("/api/transactions/balance", oldAccess, HttpStatus.UNAUTHORIZED)).isNotNull();
+        assertThat(get("/api/users/me", newAccess, HttpStatus.OK)).isNotNull();
+        HttpResponse<String> logout = sendWeb("POST", "/api/auth/logout", null, renewedCookie);
+        assertThat(logout.statusCode()).isEqualTo(HttpStatus.NO_CONTENT.value());
+        assertThat(logout.headers().firstValue("set-cookie").orElseThrow()).contains("Max-Age=0");
+        assertThat(get("/api/users/me", newAccess, HttpStatus.UNAUTHORIZED)).isNotNull();
     }
 
     @Test
@@ -179,6 +267,22 @@ class FinanceflowApplicationTests {
         return response.body() == null || response.body().isBlank() ? json.createObjectNode() : json.readTree(response.body());
     }
 
+    private JsonNode put(String path, String token, Object body, HttpStatus expected) throws Exception {
+        HttpResponse<String> response = send("PUT", path, body, token);
+        assertThat(response.statusCode()).isEqualTo(expected.value());
+        return response.body() == null || response.body().isBlank() ? json.createObjectNode() : json.readTree(response.body());
+    }
+
+    private HttpResponse<String> sendWeb(String method, String path, Object body, String cookie) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url(path)))
+                .header("Content-Type", "application/json")
+                .header("X-Client-Platform", "web");
+        if (cookie != null) request.header("Cookie", cookie);
+        if (body == null) request.method(method, HttpRequest.BodyPublishers.noBody());
+        else request.method(method, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     private HttpResponse<String> send(String method, String path, Object body, String token) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url(path)))
                 .header("Content-Type", "application/json");
@@ -186,6 +290,11 @@ class FinanceflowApplicationTests {
         if (body == null) request.method(method, HttpRequest.BodyPublishers.noBody());
         else request.method(method, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> sendUnchecked(String method, String path, Object body, String token) {
+        try { return send(method, path, body, token); }
+        catch (Exception exception) { throw new IllegalStateException(exception); }
     }
 
     private String url(String path) { return "http://localhost:" + port + path; }

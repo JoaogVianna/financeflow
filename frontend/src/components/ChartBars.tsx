@@ -1,0 +1,4 @@
+import { View } from 'react-native';
+import { useTheme } from '../theme/theme';
+import { Label } from './ui';
+export function ChartBars({income,expense,hidden=false}:{income:number;expense:number;hidden?:boolean}){const {colors}=useTheme();const max=Math.max(income,expense,1);return <View style={{gap:12}}>{[['Receitas',income,colors.green],['Despesas',expense,colors.danger]].map(([label,value,color])=><View key={String(label)} style={{gap:6}}><View style={{flexDirection:'row',justifyContent:'space-between'}}><Label muted>{String(label)}</Label><Label>{hidden?'••••••':new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(value))}</Label></View><View style={{height:9,borderRadius:8,backgroundColor:colors.line,overflow:'hidden'}}><View style={{width:`${hidden?32:Number(value)/max*100}%`,height:9,borderRadius:8,backgroundColor:hidden?colors.muted:String(color)}}/></View></View>)}</View>}

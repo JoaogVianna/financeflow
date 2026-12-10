@@ -64,4 +64,9 @@ public class AuthService {
     public TokenResponse refresh(String refreshToken) { return refreshTokenService.rotate(refreshToken); }
 
     public void logout(String refreshToken) { refreshTokenService.revoke(refreshToken); }
+
+    public UserResponse profile(Long userId) {
+        return userRepository.findById(userId).map(UserResponse::from)
+                .orElseThrow(() -> new UnauthorizedException("Usuário não encontrado"));
+    }
 }
