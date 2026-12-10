@@ -48,6 +48,13 @@ class FinanceflowApplicationTests {
     @LocalServerPort int port;
 
     @Test
+    void containerHealthCheckEndpointIsPublicAndReportsDatabaseHealth() throws Exception {
+        HttpResponse<String> health = send("GET", "/actuator/health", null, null);
+        assertThat(health.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(health.body()).contains("\"status\":\"UP\"");
+    }
+
+    @Test
     void registrationTransactionsReportingIsolationAndSessionRotation() throws Exception {
         String suffix = Long.toString(System.nanoTime());
         String aliceEmail = "alice-" + suffix + "@example.test";

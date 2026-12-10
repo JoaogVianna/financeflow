@@ -75,3 +75,15 @@ jobs:
         run: docker compose config -q
       - name: Build API and web images
         run: docker compose build
+      - name: Start services and wait for health checks
+        run: docker compose up -d --wait --wait-timeout 180
+      - name: Verify API and web startup
+        run: |
+          curl --fail --silent --show-error http://localhost:8080/actuator/health \
+            | python3 -c 'import json, sys; assert json.load(sys.stdin)["status"] == "UP"'
+          curl --fail --silent --show-error --output /dev/null http://localhost:8081/
+      - name: Show Compose diagnostics on failure
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --tail=200 postgres api web
