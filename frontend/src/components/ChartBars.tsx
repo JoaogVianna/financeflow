@@ -1,4 +1,66 @@
 import { View } from 'react-native';
 import { useTheme } from '../theme/theme';
+import { currency } from '../utils/format';
 import { Label } from './ui';
-export function ChartBars({income,expense,hidden=false}:{income:number;expense:number;hidden?:boolean}){const {colors}=useTheme();const max=Math.max(income,expense,1);return <View style={{gap:12}}>{[['Receitas',income,colors.green],['Despesas',expense,colors.danger]].map(([label,value,color])=><View key={String(label)} style={{gap:6}}><View style={{flexDirection:'row',justifyContent:'space-between'}}><Label muted>{String(label)}</Label><Label>{hidden?'••••••':new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(value))}</Label></View><View style={{height:9,borderRadius:8,backgroundColor:colors.line,overflow:'hidden'}}><View style={{width:`${hidden?32:Number(value)/max*100}%`,height:9,borderRadius:8,backgroundColor:hidden?colors.muted:String(color)}}/></View></View>)}</View>}
+
+type ChartRow = {
+  label: string;
+  value: number;
+  color: string;
+};
+
+export function ChartBars({
+  income,
+  expense,
+  hidden = false,
+}: {
+  income: number;
+  expense: number;
+  hidden?: boolean;
+}) {
+  const { colors } = useTheme();
+  const max = Math.max(income, expense, 1);
+  const rows: ChartRow[] = [
+    { label: 'Receitas', value: income, color: colors.green },
+    { label: 'Despesas', value: expense, color: colors.danger },
+  ];
+
+  return (
+    <View style={{ gap: 17 }}>
+      {rows.map((row) => (
+        <View key={row.label} style={{ gap: 7 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'baseline',
+            }}
+          >
+            <Label muted style={{ fontWeight: '600' }}>
+              {row.label}
+            </Label>
+            <Label style={{ fontWeight: '700' }}>{hidden ? '••••••' : currency(row.value)}</Label>
+          </View>
+          <View
+            accessibilityLabel={`${row.label}: ${hidden ? 'valor oculto' : currency(row.value)}`}
+            style={{
+              height: 10,
+              borderRadius: 6,
+              backgroundColor: colors.line,
+              overflow: 'hidden',
+            }}
+          >
+            <View
+              style={{
+                width: `${row.value > 0 ? Math.max(2, (row.value / max) * 100) : 0}%`,
+                height: 10,
+                borderRadius: 6,
+                backgroundColor: row.color,
+              }}
+            />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
